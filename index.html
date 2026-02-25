@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FNaF Remaster </title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&family=Creepster&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary-dark: #050505;
+        }
+
+        body {
+            background-color: #000;
+            color: #ddd;
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+            user-select: none;
+            touch-action: none;
+        }
+
+        /* --- VISUAL FX --- */
+        .scanlines {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+            background-size: 100% 4px;
+            pointer-events: none; z-index: 100;
+        }
+        .vignette {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 50%, #000 130%);
+            z-index: 90; pointer-events: none;
+        }
+        .static-overlay {
+            position: absolute; width: 100%; height: 100%; opacity: 0.03;
+            background: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noise"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noise)"/%3E%3C/svg%3E');
+            pointer-events: none; z-index: 95;
+            animation: staticShift 0.1s steps(4) infinite;
+        }
+        @keyframes staticShift { 0% { transform: translate(0,0); } 100% { transform: translate(20px, 20px); } }
+
+        /* --- 3D ENVIRONMENT --- */
+        .office-view {
+            perspective: 1000px; height: 100vh; width: 100vw; position: relative;
+            background: #080808; overflow: hidden;
+            box-shadow: inset 0 0 150px #000;
+        }
+        
+        .office-floor {
+            position: absolute; bottom: -100px; width: 100%; height: 400px;
+            background-image: 
+                linear-gradient(45deg, #151515 25%, transparent 25%), 
+                linear-gradient(-45deg, #151515 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #151515 75%), 
+                linear-gradient(-45deg, transparent 75%, #151515 75%);
+            background-size: 60px 60px; background-color: #0b0b0b;
+            transform: rotateX(60deg); opacity: 0.6;
+        }
+
+        .hallway-container {
+            position: absolute; top: 10%; width: 22vw; height: 80vh;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .hc-left { left: 0%; transform: rotateY(10deg); } 
+        .hc-right { right: 0%; transform: rotateY(-10deg); }
+
+        .blind-spot-window {
+            width: 100%; height: 50%;
+            border: 15px solid #1a1a1a; background: #000;
+            position: relative; box-shadow: inset 0 0 30px #000; overflow: hidden;
+        }
+        
+        .blind-spot-window::after {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 40%, rgba(255,255,255,0.02) 100%);
+            pointer-events: none; z-index: 20;
+        }
+
+        .window-view {
+            width: 100%; height: 100%; opacity: 0.1;
+            transition: opacity 0.1s;
+            display: flex; align-items: center; justify-content: center;
+            background: radial-gradient(circle, #222 10%, #000 90%);
+        }
+        .lit .window-view { opacity: 1; background: radial-gradient(circle at center, #555 0%, #111 70%, #000 100%); }
+
+        .door-frame {
+            width: 100%; height: 50%;
+            border: 15px solid #1a1a1a; border-top: none;
+            position: relative; background: #050505; z-index: 15;
+        }
+        .door-gate {
+            position: absolute; top: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(90deg, #333, #222 10px, #111 10px, #111 20px);
+            border-bottom: 20px solid #444;
+            transform: translateY(0); transition: transform 0.15s ease-out;
+            z-index: 10; box-shadow: 0 10px 30px #000;
+        }
+        .door-closed { transform: translateY(-100%); }
+
+        /* UI Controls */
+        .control-panel {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            background: linear-gradient(to bottom, #dcdcdc, #999); border: 4px solid #444; border-radius: 5px;
+            padding: 10px; display: flex; flex-direction: column; gap: 15px;
+            box-shadow: 5px 5px 15px #000; width: 75px; z-index: 40;
+        }
+        .cp-left { left: 20%; transform: translateY(-50%) rotateY(10deg); }
+        .cp-right { right: 20%; transform: translateY(-50%) rotateY(-10deg); }
+
+        .btn-c {
+            width: 45px; height: 45px; border-radius: 50%; border: 4px solid #666;
+            cursor: pointer; box-shadow: inset 1px 1px 5px rgba(255,255,255,0.5), 2px 2px 5px #000;
+            position: relative;
+        }
+        .btn-door { background: radial-gradient(circle at 30% 30%, #ff5252, #b71c1c); }
+        .btn-door.active { background: radial-gradient(circle at 30% 30%, #b71c1c, #7f0000); box-shadow: inset 2px 2px 5px #000; border-color: #333; }
+        .btn-light { background: radial-gradient(circle at 30% 30%, #ffffff, #bdbdbd); }
+        .btn-light.active { background: radial-gradient(circle at 30% 30%, #e0e0e0, #9e9e9e); box-shadow: inset 2px 2px 5px #000; border-color: #fff; }
+        
+        .label { font-family: 'Arial'; font-weight: bold; font-size: 9px; text-align: center; margin-top: -12px; color: #222; text-shadow: 0 1px 0 rgba(255,255,255,0.5); }
+
+        .btn-flashlight {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 140px; height: 60px;
+            background: linear-gradient(#333, #111); border: 2px solid #555; border-radius: 10px;
+            color: #888; font-family: 'VT323'; font-size: 1.5rem;
+            cursor: pointer; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: 0 5px 10px #000;
+        }
+        .btn-flashlight.active { background: #fff; color: #000; box-shadow: 0 0 40px rgba(255,255,255,0.6); }
+
+        /* Monitor */
+        .monitor-ui {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 50; display: none;
+            padding: 20px; box-sizing: border-box; border: 8px solid #333;
+        }
+        
+        /* FIXED MAP LAYOUT */
+        .map-layout {
+            position: absolute; bottom: 100px; right: 20px;
+            width: 280px; height: 220px;
+            background: rgba(0,0,0,0.95); 
+            border: 4px solid #fff;
+            z-index: 150;
+            transform-origin: bottom right;
+            transform: scale(1.3);
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        /* Mobile Adjustment */
+        @media (max-width: 768px) {
+            .map-layout {
+                right: 50%; bottom: 120px;
+                transform: translateX(50%) scale(1.1);
+                transform-origin: bottom center;
+            }
+        }
+        
+        .map-btn {
+            position: absolute;
+            background: #222; border: 1px solid #666;
+            color: #fff; font-size: 10px; cursor: pointer;
+            font-family: 'VT323';
+            display: flex; justify-content: center; align-items: center;
+            transition: all 0.1s;
+        }
+        .map-btn.active { background: #388e3c !important; border-color: #fff !important; box-shadow: 0 0 10px #0f0; }
+        
+        .radar-dot {
+            width: 8px; height: 8px; background: red; border-radius: 50%;
+            position: absolute; top: -3px; right: -3px;
+            box-shadow: 0 0 5px red; display: none;
+            animation: blink 0.5s infinite;
+        }
+        .has-enemy .radar-dot { display: block; }
+
+        #btn-1A { top: 10px; left: 110px; width: 60px; height: 30px; }
+        #btn-5  { top: 20px; left: 60px; width: 40px; height: 30px; }
+        #btn-1C { top: 60px; left: 40px; width: 40px; height: 40px; border-radius: 50% 0 0 50%; }
+        #btn-1B { top: 50px; left: 90px; width: 100px; height: 60px; }
+        #btn-11 { top: 60px; right: 30px; width: 40px; height: 40px; }
+        #btn-2A { bottom: 60px; left: 90px; width: 30px; height: 50px; }
+        #btn-2B { bottom: 10px; left: 90px; width: 30px; height: 30px; }
+        #btn-4A { bottom: 60px; right: 90px; width: 30px; height: 50px; }
+        #btn-4B { bottom: 10px; right: 90px; width: 30px; height: 30px; }
+
+        .player-marker {
+            position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%);
+            color: #aaa; font-size: 14px; font-weight: bold; letter-spacing: 2px;
+            background: black; padding: 0 5px; border: 1px solid #555;
+        }
+
+        .music-box-container {
+            position: absolute; bottom: 80px; left: 20px; 
+            width: 220px; text-align: center; display: none;
+            background: rgba(0,0,0,0.9); padding: 10px; border: 3px solid #fff; z-index: 100;
+            box-shadow: 0 0 15px rgba(255,255,255,0.2);
+        }
+
+        /* Jumpscares & Animations */
+        .jumpscare-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 300; align-items: center; justify-content: center;
+        }
+        .scare-img { width: 90vh; height: 90vh; animation: lunge 0.25s forwards cubic-bezier(0.1, 0.9, 0.2, 1.0); }
+        @keyframes lunge { 0% { transform: scale(0.5) translateY(50px); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.4) translateY(0); } }
+        
+        /* FOXY RUN ANIMATION */
+        @keyframes foxyRun {
+            0% { transform: scale(0.5) translate(0, 0); opacity: 0; }
+            20% { opacity: 1; }
+            100% { transform: scale(2.0) translate(-50px, 10px); opacity: 1; }
+        }
+
+        /* --- 3D SVG CLASSES --- */
+        .animatronic-svg { width: 100%; height: 100%; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.8)); }
+        .eye-glow { animation: blink 4s infinite; }
+        @keyframes blink { 0%, 90% { opacity: 1; } 91%, 92% { opacity: 0.2; } 93%, 100% { opacity: 1; } }
+
+    </style>
+</head>
+<body>
+
+    <!-- 3D DEFINITIONS (Gradients & Filters) -->
+    <svg width="0" height="0" style="position: absolute;">
+        <defs>
+            <radialGradient id="mat-brown" cx="0.3" cy="0.3" r="0.8"><stop offset="0%" stop-color="#8d6e63"/><stop offset="100%" stop-color="#3e2723"/></radialGradient>
+            <radialGradient id="mat-purple" cx="0.3" cy="0.3" r="0.8"><stop offset="0%" stop-color="#9fa8da"/><stop offset="100%" stop-color="#303f9f"/></radialGradient>
+            <radialGradient id="mat-yellow" cx="0.3" cy="0.3" r="0.8"><stop offset="0%" stop-color="#fff59d"/><stop offset="100%" stop-color="#fbc02d"/></radialGradient>
+            <radialGradient id="mat-red" cx="0.3" cy="0.3" r="0.8"><stop offset="0%" stop-color="#ef5350"/><stop offset="100%" stop-color="#b71c1c"/></radialGradient>
+            <radialGradient id="mat-gold" cx="0.3" cy="0.3" r="0.8"><stop offset="0%" stop-color="#ffecb3"/><stop offset="100%" stop-color="#ff6f00"/></radialGradient>
+            <radialGradient id="mat-mask" cx="0.5" cy="0.5" r="0.5"><stop offset="70%" stop-color="#fff"/><stop offset="100%" stop-color="#cfcfcf"/></radialGradient>
+            <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#eee"/><stop offset="50%" stop-color="#999"/><stop offset="100%" stop-color="#333"/></linearGradient>
+            <filter id="fur-3d"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="noise"/><feDiffuseLighting in="noise" lighting-color="#fff" surfaceScale="1"><feDistantLight azimuth="45" elevation="60" /></feDiffuseLighting><feComposite operator="in" in2="SourceGraphic"/><feBlend in="SourceGraphic" mode="multiply" /></filter>
+        </defs>
+    </svg>
+
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    <div class="static-overlay"></div>
+    <div id="hallucination-layer" class="fixed top-0 left-0 w-full h-full pointer-events-none hidden z-[200] mix-blend-exclusion"></div>
+
+    <!-- START OVERLAY -->
+    <div id="start-overlay" class="fixed top-0 left-0 w-full h-full bg-black z-[300] flex flex-col items-center justify-center cursor-pointer" 
+         onpointerdown="initAudioContext()">
+        <h1 class="text-6xl text-white font-mono animate-pulse">START GAME</h1>
+        <p class="text-gray-500 mt-4 text-center">Click or Tap to Initialize<br><span class="text-xs">v10.0 - HUD Anti-Bug</span></p>
+    </div>
+
+    <!-- MAIN MENU -->
+    <div id="main-menu" class="fixed top-0 left-0 w-full h-full z-[250] flex flex-col items-center justify-center hidden" style="background: radial-gradient(#222, #000);">
+        <div id="menu-bg-anim" class="absolute bottom-0 left-10 w-[500px] h-[500px] opacity-30 pointer-events-none"></div>
+        <h1 class="text-9xl mb-2 text-red-600 font-[Creepster] tracking-widest text-shadow-lg text-center leading-none">FNaF 3D</h1>
+        <div class="text-gray-400 mb-8 tracking-[10px] uppercase text-center">Definitive Edition</div>
+        
+        <button class="menu-btn p-4 border border-white text-white text-2xl font-[VT323] hover:bg-white hover:text-black transition w-64 mb-4 cursor-pointer relative z-[260]" 
+                onpointerdown="startGame(1)">NEW GAME</button>
+        <button class="menu-btn p-4 border border-white text-white text-2xl font-[VT323] hover:bg-white hover:text-black transition w-64 mb-4 cursor-pointer relative z-[260]" 
+                id="btn-continue" onpointerdown="continueGame()">CONTINUE</button>
+        <button class="menu-btn p-4 border border-white text-white text-2xl font-[VT323] hover:bg-white hover:text-black transition w-64 cursor-pointer relative z-[260]" 
+                onpointerdown="openCustomNight()">CUSTOM NIGHT</button>
+    </div>
+
+    <!-- CUSTOM NIGHT -->
+    <div id="custom-setup" class="fixed top-0 left-0 w-full h-full bg-black z-[250] flex flex-col items-center justify-center hidden">
+        <h2 class="text-6xl text-red-600 mb-8 font-[Creepster]">A.I. LEVEL</h2>
+        <div class="grid grid-cols-3 gap-8 mb-8">
+            <div class="text-center"><div class="text-4xl">🐻</div><div class="text-[#8d6e63]">FREDDY</div><input type="number" id="ai-freddy" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+            <div class="text-center"><div class="text-4xl">🐰</div><div class="text-[#7986cb]">BONNIE</div><input type="number" id="ai-bonnie" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+            <div class="text-center"><div class="text-4xl">🐥</div><div class="text-[#fbc02d]">CHICA</div><input type="number" id="ai-chica" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+            <div class="text-center"><div class="text-4xl">🦊</div><div class="text-[#ef5350]">FOXY</div><input type="number" id="ai-foxy" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+            <div class="text-center"><div class="text-4xl">🎭</div><div class="text-white">PUPPET</div><input type="number" id="ai-puppet" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+            <div class="text-center"><div class="text-4xl">🐻</div><div class="text-yellow-600">GOLDEN</div><input type="number" id="ai-golden" class="bg-black text-white border text-center w-16 text-2xl" min="0" max="20" value="0"></div>
+        </div>
+        <button class="p-4 bg-green-900 text-white font-bold w-48 hover:bg-green-700 cursor-pointer" onpointerdown="startCustomGame()">READY</button>
+        <button class="mt-4 text-gray-500 underline cursor-pointer" onpointerdown="backToMenu()">Back</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="game-ui" class="hidden">
+        <div class="fixed top-5 right-8 z-40 text-right">
+            <div class="text-6xl font-bold font-mono text-white drop-shadow-md"><span id="clock">12</span> AM</div>
+            <div class="text-2xl text-gray-300 mt-1">Night <span id="night-num">1</span></div>
+        </div>
+        <div class="fixed bottom-5 left-8 z-40 text-white font-mono text-xl">
+            Usage: <span id="usage-bars" class="text-green-500">|</span><br>
+            Power: <span id="power-val">100</span>%
+        </div>
+    </div>
+
+    <!-- GAME WORLD -->
+    <div id="world" class="hidden">
+        <div class="office-view" id="office">
+            <div class="office-floor"></div>
+            
+            <div class="hallway-container hc-left" id="hall-l"><div class="blind-spot-window"><div class="window-view" id="view-l"></div></div><div class="door-frame"><div class="door-gate" id="door-l"></div></div></div>
+            <div class="hallway-container hc-right" id="hall-r"><div class="blind-spot-window"><div class="window-view" id="view-r"></div></div><div class="door-frame"><div class="door-gate" id="door-r"></div></div></div>
+
+            <div class="control-panel cp-left"><div class="btn-c btn-door" id="btn-door-l" onpointerdown="toggleDoor('l')"></div><div class="label">DOOR</div><div class="btn-c btn-light" id="btn-light-l" onpointerdown="light('l',true)" onpointerup="light('l',false)" onpointerleave="light('l',false)"></div><div class="label">LIGHT</div></div>
+            <div class="control-panel cp-right"><div class="btn-c btn-door" id="btn-door-r" onpointerdown="toggleDoor('r')"></div><div class="label">DOOR</div><div class="btn-c btn-light" id="btn-light-r" onpointerdown="light('r',true)" onpointerup="light('r',false)" onpointerleave="light('r',false)"></div><div class="label">LIGHT</div></div>
+
+            <div class="absolute bottom-[-50px] left-1/2 transform -translate-x-1/2 w-[800px] h-[300px] bg-[#1a1a1a] border-t-[10px] border-[#333] z-30 flex justify-center">
+                <div class="absolute -top-20 text-gray-600 font-mono text-xs opacity-50">SYSTEM REBOOT REQUIRED</div>
+                <div class="absolute -top-32 left-20 w-32 h-32 border-4 border-[#444] rounded-full flex items-center justify-center"><div class="w-[90%] h-[90%] border-4 border-[#333] rounded-full animate-spin border-dashed opacity-40"></div></div>
+            </div>
+
+            <button class="btn-flashlight" id="btn-center-light" onpointerdown="centerLight(true)" onpointerup="centerLight(false)" onpointerleave="centerLight(false)"><span class="text-2xl">🔦</span></button>
+            <div class="absolute bottom-10 right-10 w-64 h-14 border-4 border-[#555] flex items-center justify-center text-white font-bold cursor-pointer hover:bg-white hover:text-black transition z-50 bg-[#111]" onpointerdown="toggleMonitor()">MONITOR</div>
+            <div id="gf-container" class="absolute top-0 left-0 w-full h-full flex items-center justify-center z-50 hidden pointer-events-none"></div>
+        </div>
+
+        <div class="monitor-ui" id="monitor">
+            <div class="w-full h-full border-4 border-[#444] relative bg-black">
+                <div class="absolute top-5 left-5 text-3xl text-white font-mono bg-black px-2 border">CAM <span id="cam-title">1A</span></div>
+                <div class="absolute top-5 right-5 text-red-600 text-3xl font-mono animate-pulse">● REC</div>
+                
+                <div id="cam-feed" class="w-full h-full flex items-center justify-center relative overflow-hidden">
+                    <div id="cam-background" class="w-full h-full absolute top-0 left-0 bg-cover bg-center transition-all duration-300"></div>
+                    <div id="cam-character" class="w-full h-full absolute top-0 left-0 flex items-center justify-center pointer-events-none"></div>
+                    <div class="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none" style="background-image: url('data:image/svg+xml;utf8,%3Csvg viewBox=\'0 0 200 200\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cfilter id=\'noise\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.8\' numOctaves=\'3\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23noise)\'/%3E%3C/svg%3E');"></div>
+                </div>
+
+                <div class="map-layout">
+                    <button class="map-btn active" onpointerdown="setCam('1A')" id="btn-1A">1A<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('1B')" id="btn-1B">1B<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('1C')" id="btn-1C">1C<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('5')" id="btn-5">5<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('2A')" id="btn-2A">2A<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('2B')" id="btn-2B">2B<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('4A')" id="btn-4A">4A<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('4B')" id="btn-4B">4B<div class="radar-dot"></div></button>
+                    <button class="map-btn" onpointerdown="setCam('11')" id="btn-11">11<div class="radar-dot"></div></button>
+                    <div class="player-marker">▼ YOU</div>
+                </div>
+
+                <div class="music-box-container" id="music-box-ui">
+                    <div class="text-white text-xs font-mono mb-1 font-bold">MUSIC BOX</div>
+                    <div class="w-full h-6 border-2 border-white mb-2 p-0.5"><div id="music-bar" class="h-full bg-green-500 w-full"></div></div>
+                    <button class="w-full bg-white border-2 border-gray-400 text-black hover:bg-gray-200 py-3 font-bold text-lg cursor-pointer" 
+                            onpointerdown="windMusic()" onpointerup="stopWind()" onpointerleave="stopWind()">WIND UP</button>
+                </div>
+
+                <div class="absolute bottom-5 left-5 w-48 h-12 border-2 border-white flex items-center justify-center text-white cursor-pointer hover:bg-white hover:text-black z-30 font-bold" onpointerdown="toggleMonitor()">CLOSE</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREENS -->
+    <div id="jumpscare" class="hidden fixed top-0 left-0 w-full h-full bg-black z-[100] flex items-center justify-center">
+        <div id="scare-content" class="w-[90vh] h-[90vh]"></div>
+    </div>
+    <div id="end-screen" class="hidden fixed top-0 left-0 w-full h-full bg-black z-[200] flex flex-col items-center justify-center">
+        <h1 class="text-8xl text-red-600 font-[Creepster]">GAME OVER</h1>
+        <button class="mt-8 text-white border p-2 hover:bg-white hover:text-black cursor-pointer" onpointerdown="backToMenu()">MENU</button>
+    </div>
+    <div id="win-screen" class="hidden fixed top-0 left-0 w-full h-full bg-white z-[200] flex flex-col items-center justify-center text-black">
+        <h1 class="text-8xl font-bold">6:00 AM</h1>
+        <button class="mt-8 border border-black p-2 hover:bg-black hover:text-white cursor-pointer" onpointerdown="nextNight()">NEXT</button>
+    </div>
+
+    <script>
+        const SVGS = {
+            freddy: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 20)"><ellipse cx="100" cy="220" rx="70" ry="80" fill="url(#mat-brown)"/><path d="M70 180 L130 180 L100 200 Z" fill="#111"/><path d="M70 220 L130 220 L100 200 Z" fill="#111"/><circle cx="40" cy="50" r="25" fill="url(#mat-brown)" stroke="#222"/><circle cx="160" cy="50" r="25" fill="url(#mat-brown)" stroke="#222"/><circle cx="100" cy="100" r="75" fill="url(#mat-brown)" stroke="#222" stroke-width="2"/><ellipse cx="100" cy="120" rx="35" ry="25" fill="#a1887f"/><ellipse cx="100" cy="110" rx="15" ry="8" fill="#111"/><circle cx="103" cy="108" r="2" fill="white" opacity="0.5"/><circle cx="70" cy="80" r="18" fill="#fff"/><circle cx="70" cy="80" r="7" fill="#3b82f6"/><circle cx="130" cy="80" r="18" fill="#fff"/><circle cx="130" cy="80" r="7" fill="#3b82f6"/><circle cx="72" cy="78" r="3" fill="white" opacity="0.8"/><circle cx="132" cy="78" r="3" fill="white" opacity="0.8"/><rect x="60" y="30" width="80" height="10" fill="url(#metal)"/><path d="M70 30 L70 -10 L130 -10 L130 30 Z" fill="#111"/><ellipse cx="100" cy="-10" rx="30" ry="5" fill="#222"/></g></svg>`,
+            bonnie: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 20)"><ellipse cx="100" cy="220" rx="65" ry="80" fill="url(#mat-purple)"/><path d="M70 190 L130 190 L100 210 Z" fill="url(#mat-red)"/><path d="M70 230 L130 230 L100 210 Z" fill="url(#mat-red)"/><path d="M50 60 L40 -10 L70 -10 L60 60 Z" fill="url(#mat-purple)"/><path d="M150 60 L160 -10 L130 -10 L140 60 Z" fill="url(#mat-purple)"/><circle cx="100" cy="100" r="70" fill="url(#mat-purple)" stroke="#222"/><ellipse cx="100" cy="125" rx="30" ry="20" fill="#c5cae9"/><circle cx="100" cy="115" r="8" fill="#111"/><circle cx="70" cy="90" r="16" fill="#fff"/><circle cx="70" cy="90" r="6" fill="#e91e63"/><circle cx="130" cy="90" r="16" fill="#fff"/><circle cx="130" cy="90" r="6" fill="#e91e63"/><circle cx="72" cy="88" r="3" fill="white" opacity="0.9"/></g></svg>`,
+            chica: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 20)"><ellipse cx="100" cy="220" rx="70" ry="80" fill="url(#mat-yellow)"/><path d="M60 180 Q100 240 140 180" fill="#fff"/><text x="75" y="200" font-family="Arial" font-weight="bold" font-size="10" fill="#000">LET'S EAT</text><circle cx="100" cy="90" r="72" fill="url(#mat-yellow)" stroke="#e65100"/><path d="M85 30 Q100 0 115 30" fill="url(#mat-yellow)"/><path d="M75 110 Q100 150 125 110" fill="#ff9800"/><path d="M80 110 Q100 120 120 110" fill="#333"/><circle cx="65" cy="80" r="20" fill="#fff"/><circle cx="65" cy="80" r="8" fill="#9c27b0"/><circle cx="135" cy="80" r="20" fill="#fff"/><circle cx="135" cy="80" r="8" fill="#9c27b0"/></g></svg>`,
+            foxy: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 20)"><ellipse cx="100" cy="220" rx="60" ry="75" fill="url(#mat-red)"/><path d="M30 60 L10 20 L50 40 Z" fill="url(#mat-red)"/> <path d="M170 60 L190 20 L150 40 Z" fill="url(#mat-red)"/> <path d="M40 70 Q100 40 160 70 Q170 120 150 160 Q100 190 50 160 Q30 120 40 70" fill="url(#mat-red)" stroke="#5d4037"/><path d="M80 110 L120 110 L110 150 L90 150 Z" fill="#ffcdd2"/><circle cx="100" cy="150" r="10" fill="#111"/><circle cx="130" cy="90" r="20" fill="#111"/><path d="M130 90 L100 50" stroke="#111" stroke-width="5"/><circle cx="70" cy="90" r="15" fill="#fff"/><circle cx="70" cy="90" r="5" fill="#ffeb3b"/><circle cx="72" cy="88" r="2" fill="white"/><path d="M85 150 L90 140 L95 150" fill="#fff"/><path d="M105 150 L110 140 L115 150" fill="#fff"/></g></svg>`,
+            puppet: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 20)"><rect x="90" y="150" width="20" height="100" fill="#111"/><rect x="80" y="160" width="40" height="3" fill="#fff"/><rect x="80" y="180" width="40" height="3" fill="#fff"/><ellipse cx="100" cy="80" rx="50" ry="60" fill="url(#mat-mask)"/><path d="M70 70 Q80 60 90 70" fill="#000"/><path d="M110 70 Q120 60 130 70" fill="#000"/><path d="M80 80 L80 120" stroke="#7b1fa2" stroke-width="4"/><path d="M120 80 L120 120" stroke="#7b1fa2" stroke-width="4"/><circle cx="65" cy="90" r="12" fill="#d32f2f"/><circle cx="135" cy="90" r="12" fill="#d32f2f"/><path d="M80 120 Q100 140 120 120" stroke="#000" stroke-width="2" fill="none"/></g></svg>`,
+            golden: `<svg viewBox="0 0 300 300" class="animatronic-svg"><g transform="translate(50, 30) rotate(15, 100, 100)"><ellipse cx="100" cy="220" rx="75" ry="85" fill="url(#mat-gold)"/><circle cx="100" cy="100" r="75" fill="url(#mat-gold)" stroke="#e65100" stroke-width="2"/><ellipse cx="100" cy="120" rx="35" ry="25" fill="#ffe082"/><ellipse cx="100" cy="110" rx="15" ry="8" fill="#111"/><circle cx="70" cy="80" r="18" fill="#000"/><circle cx="130" cy="80" r="18" fill="#000"/><circle cx="70" cy="80" r="1" fill="#fff" opacity="0.8"/><circle cx="130" cy="80" r="1" fill="#fff" opacity="0.8"/><rect x="60" y="30" width="80" height="10" fill="#1a237e"/><rect x="70" y="-10" width="60" height="40" fill="#1a237e"/></g></svg>`
+        };
+
+        const CAM_BG_STYLES = { '1A': 'radial-gradient(circle at 50% 0, #331111 20%, #000 90%)', '1B': 'repeating-linear-gradient(90deg, #111 0, #111 20px, #222 20px, #222 22px)', '1C': 'linear-gradient(to right, #101 20%, #203 50%, #101 80%)', '5': 'repeating-linear-gradient(0deg, #222 0, #111 5px)', '2A': 'conic-gradient(from 180deg at 50% 100%, #000 0deg, #111 20deg, #222 40deg, #111 60deg, #000 120deg)', '2B': 'linear-gradient(to right, #222 50%, #000 50%)', '4A': 'conic-gradient(from 180deg at 50% 100%, #000 0deg, #111 20deg, #222 40deg, #111 60deg, #000 120deg)', '4B': 'linear-gradient(to left, #222 50%, #000 50%)', '11': 'repeating-linear-gradient(45deg, #111 0, #222 20px)' };
+
+        let audioCtx, ambientOsc, ambientGain;
+        let game = { running: false, night: 1, hour: 0, power: 100, usage: 1, monitorOpen: false, currentCam: '1A', doors: {l:0, r:0}, lights: {l:0, r:0}, centerLight: false, musicBox: 1000, winding: false, puppetTimer: 0, goldenPoster: false };
+        let ai = { 
+            freddy: {lvl:0, pos:'1A', officeTimer:0}, 
+            bonnie: {lvl:0, pos:'1A', officeTimer:0}, 
+            chica: {lvl:0, pos:'1A', officeTimer:0}, 
+            foxy: {lvl:0, state:0}, 
+            puppet: {lvl:0}, 
+            golden: {active:false, chance:0}
+        };
+        let loops = { main: null, sec: null, vis: null, music: null, move: null };
+        let timers = { hal: null, kill: null };
+
+        function initAudioContext() {
+            try {
+                const AudioCtor = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtor) {
+                    audioCtx = new AudioCtor();
+                    ambientOsc = audioCtx.createOscillator(); ambientOsc.type='sawtooth'; ambientOsc.frequency.value=50;
+                    ambientGain = audioCtx.createGain(); ambientGain.gain.value=0.03;
+                    ambientOsc.connect(ambientGain); ambientGain.connect(audioCtx.destination); ambientOsc.start();
+                }
+            } catch (e) { console.log("Audio not supported"); }
+            
+            document.getElementById('start-overlay').style.display = 'none';
+            document.getElementById('main-menu').classList.remove('hidden');
+            if(document.getElementById('menu-bg-anim')) document.getElementById('menu-bg-anim').innerHTML = SVGS.freddy;
+            
+            checkSavedGame();
+        }
+
+        function playSound(type) {
+            if(!audioCtx || audioCtx.state !== 'running') return;
+            try {
+                const t = audioCtx.currentTime; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination);
+                if(type==='blip'){ o.type='sine'; o.frequency.setValueAtTime(800,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.1); o.start(t); o.stop(t+0.1); }
+                if(type==='light'){ o.type='sawtooth'; o.frequency.value=60; g.gain.setValueAtTime(0.1,t); g.gain.linearRampToValueAtTime(0,t+0.1); o.start(t); o.stop(t+0.1); }
+                if(type==='scream'){ o.type='sawtooth'; o.frequency.setValueAtTime(100,t); o.frequency.linearRampToValueAtTime(1000,t+2); g.gain.value=0.5; o.start(t); o.stop(t+2); }
+                if(type==='door'){ o.type='square'; o.frequency.setValueAtTime(50,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.3); o.start(t); o.stop(t+0.3); }
+            } catch(e) {}
+        }
+
+        function startGame(n, cAI) {
+            game.running = false; // Seguro
+            
+            // DETENER TODO DE FORMA ABSOLUTA
+            clearInterval(loops.main); clearInterval(loops.sec); clearInterval(loops.vis); clearInterval(loops.music); clearInterval(loops.move);
+            clearTimeout(timers.hal); clearTimeout(timers.kill);
+            
+            // RESETEAR VARIABLES
+            game.night = parseInt(n) || 1;
+            game.power = 100;
+            game.hour = 0;
+            game.musicBox = 1000;
+            game.doors = {l:false, r:false};
+            game.lights = {l:false, r:false};
+            game.centerLight = false;
+            game.monitorOpen = false;
+
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('custom-setup').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            document.getElementById('world').classList.remove('hidden');
+            
+            // LIMPIAR FILTROS VISUALES POR SI ACASO
+            document.getElementById('office').style.filter = 'none';
+            document.getElementById('hall-l').className = 'hallway-container hc-left';
+            document.getElementById('hall-r').className = 'hallway-container hc-right';
+            
+            if(cAI) { 
+                ai.freddy.lvl=cAI.f; ai.bonnie.lvl=cAI.b; ai.chica.lvl=cAI.c; ai.foxy.lvl=cAI.x; ai.puppet.lvl=cAI.p; 
+                ai.golden.chance = cAI.g / 100; 
+            } 
+            else { 
+                if(game.night===1) { ai.freddy.lvl=0; ai.bonnie.lvl=2; ai.chica.lvl=2; ai.foxy.lvl=0; ai.puppet.lvl=0; ai.golden.chance = 1/100; }
+                else if(game.night===2) { ai.freddy.lvl=0; ai.bonnie.lvl=4; ai.chica.lvl=4; ai.foxy.lvl=0; ai.puppet.lvl=0; ai.golden.chance = 1/50; }
+                else if(game.night===3) { ai.freddy.lvl=0; ai.bonnie.lvl=8; ai.chica.lvl=8; ai.foxy.lvl=2; ai.puppet.lvl=1; ai.golden.chance = 1/25; }
+                else if(game.night===4) { ai.freddy.lvl=5; ai.bonnie.lvl=10; ai.chica.lvl=10; ai.foxy.lvl=4; ai.puppet.lvl=2; ai.golden.chance = 1/15; }
+                else if(game.night===5) { ai.freddy.lvl=12; ai.bonnie.lvl=12; ai.chica.lvl=12; ai.foxy.lvl=12; ai.puppet.lvl=12; ai.golden.chance = 1/10; }
+                else { ai.freddy.lvl=game.night*2; ai.bonnie.lvl=game.night*3; ai.chica.lvl=game.night*3; ai.foxy.lvl=game.night; ai.puppet.lvl=game.night; ai.golden.chance = 0.2; }
+            }
+            ai.freddy.pos='1A'; ai.freddy.officeTimer=0;
+            ai.bonnie.pos='1A'; ai.bonnie.officeTimer=0;
+            ai.chica.pos='1A'; ai.chica.officeTimer=0;
+            ai.foxy.state=0;
+            
+            game.running = true;
+            loops.main = setInterval(gameTick, 1000); 
+            loops.sec = setInterval(hourTick, 45000); 
+            loops.vis = setInterval(updateVisuals, 50); 
+            loops.music = setInterval(musicBoxTick, 100);
+            loops.move = setInterval(moveAnimatronics, 3000); 
+            
+            updateVisuals();
+        }
+
+        // --- EL TICK DEL JUEGO: FORZA LA ACTUALIZACIÓN VISUAL ---
+        function gameTick() {
+            if(!game.running) return;
+            let use = 1; if(game.doors.l) use++; if(game.doors.r) use++; if(game.lights.l) use++; if(game.lights.r) use++; if(game.monitorOpen) use++; if(game.centerLight) use+=2;
+            game.power -= use*0.1;
+
+            // ESTO EVITA CUALQUIER FALLO DE PANTALLA
+            document.getElementById('clock').innerText = game.hour === 0 ? "12" : game.hour;
+            document.getElementById('night-num').innerText = game.night === 7 ? "Custom" : game.night;
+            document.getElementById('power-val').innerText = Math.floor(game.power);
+            document.getElementById('usage-bars').innerText = "|".repeat(use);
+
+            if(game.power<=0) triggerPowerOutage();
+            checkSafety();
+        }
+
+        function moveAnimatronics() {
+            if(!game.running) return;
+            moveNormal(ai.bonnie, ['1A','1B','5','2A','2B','Office']); 
+            moveNormal(ai.chica, ['1A','1B','4A','4B','Office']); 
+            moveNormal(ai.freddy, ['1A','1B','4A','4B','Office']);
+            
+            if(Math.random()*20 < ai.foxy.lvl && !game.monitorOpen) { 
+                ai.foxy.state++; 
+                if(ai.foxy.state > 3) {
+                    if(game.doors.l) {
+                        playSound('door'); 
+                        game.power = Math.max(0, game.power - 10);
+                        ai.foxy.state = Math.random() > 0.5 ? 0 : 1;
+                    } else {
+                        triggerJumpscare('foxy'); 
+                    }
+                }
+            }
+        }
+
+        function moveNormal(ent, path) { if(Math.random()*20 < ent.lvl) { let idx = path.indexOf(ent.pos); if(idx < path.length-1) ent.pos = path[idx+1]; } }
+        function checkSafety() {
+            if(ai.bonnie.pos==='Office') { if(game.doors.l) { ai.bonnie.pos = '1B'; ai.bonnie.officeTimer = 0; } else { ai.bonnie.officeTimer++; if(ai.bonnie.officeTimer > 5 + Math.random()*3) triggerJumpscare('bonnie'); } } else { ai.bonnie.officeTimer = 0; }
+            if(ai.chica.pos==='Office') { if(game.doors.r) { ai.chica.pos = '1B'; ai.chica.officeTimer = 0; } else { ai.chica.officeTimer++; if(ai.chica.officeTimer > 5 + Math.random()*3) triggerJumpscare('chica'); } } else { ai.chica.officeTimer = 0; }
+            if(ai.freddy.pos==='Office') { if(game.doors.r) { ai.freddy.pos = '1B'; ai.freddy.officeTimer = 0; } else { ai.freddy.officeTimer++; if(ai.freddy.officeTimer > 5 + Math.random()*3) triggerJumpscare('freddy'); } } else { ai.freddy.officeTimer = 0; }
+            
+            if(!game.monitorOpen && Math.random() < ai.golden.chance) triggerGolden();
+        }
+        function musicBoxTick() {
+            if(!game.running) return;
+            if(!game.winding) game.musicBox -= (2 + ai.puppet.lvl*0.5); else game.musicBox += 15;
+            if(game.musicBox > 1000) game.musicBox = 1000;
+            document.getElementById('music-bar').style.width = (game.musicBox/1000)*100 + "%";
+            if(game.musicBox <= 0) { game.musicBox=0; game.puppetTimer++; if(game.puppetTimer > 50) triggerJumpscare('puppet'); }
+        }
+        function hourTick() { 
+            if(!game.running) return; 
+            game.hour++; 
+            if(game.hour === 6) winGame(); 
+        }
+
+        // --- CONTROLS ---
+        function toggleDoor(s) { 
+            if(game.power<=0) return; 
+            game.doors[s] = !game.doors[s]; 
+            playSound('blip'); 
+            updateVisuals(); 
+        }
+        function light(s, on) { 
+            if(game.power<=0) return; 
+            game.lights[s] = on; 
+            if(on) playSound('light'); 
+            updateVisuals(); 
+        }
+        function centerLight(on) { 
+            if(game.power<=0) return; 
+            game.centerLight = on; 
+            if(on) { playSound('light'); if(ai.golden.active) banishGolden(); } 
+            updateVisuals(); 
+        }
+        function toggleMonitor() { 
+            if(game.power<=0) return; 
+            game.monitorOpen = !game.monitorOpen; 
+            document.getElementById('monitor').style.display = game.monitorOpen ? 'block':'none'; 
+            playSound('blip'); 
+            if(game.monitorOpen) setCam(game.currentCam); 
+        }
+        function setCam(c) { game.currentCam = c; playSound('blip'); updateVisuals(); }
+        function windMusic() { game.winding = true; } 
+        function stopWind() { game.winding = false; }
+
+        function updateVisuals() {
+            document.getElementById('btn-door-l').className = `btn-c btn-door ${game.doors.l?'active':''}`; document.getElementById('btn-door-r').className = `btn-c btn-door ${game.doors.r?'active':''}`;
+            document.getElementById('door-l').className = `door-gate ${game.doors.l?'door-closed':''}`; document.getElementById('door-r').className = `door-gate ${game.doors.r?'door-closed':''}`;
+            document.getElementById('btn-light-l').className = `btn-c btn-light ${game.lights.l?'active':''}`; document.getElementById('btn-light-r').className = `btn-c btn-light ${game.lights.r?'active':''}`;
+            
+            let vl = document.getElementById('view-l'); let vr = document.getElementById('view-r');
+            document.getElementById('hall-l').className = `hallway-container hc-left ${game.lights.l?'lit':''}`; document.getElementById('hall-r').className = `hallway-container hc-right ${game.lights.r?'lit':''}`;
+            vl.innerHTML = (game.lights.l && ai.bonnie.pos==='Office') ? SVGS.bonnie : ''; vr.innerHTML = (game.lights.r && ai.chica.pos==='Office') ? SVGS.chica : ((game.lights.r && ai.freddy.pos==='Office') ? SVGS.freddy : '');
+            
+            document.getElementById('office').style.filter = game.centerLight ? 'brightness(1.5)' : 'none'; document.getElementById('btn-center-light').className = `btn-flashlight ${game.centerLight?'active':''}`;
+
+            if(game.monitorOpen) {
+                let c = game.currentCam; document.getElementById('cam-title').innerText = c; document.getElementById('cam-background').style.background = CAM_BG_STYLES[c];
+                let content = '';
+                
+                document.querySelectorAll('.map-btn').forEach(btn => btn.classList.remove('has-enemy'));
+                
+                if(ai.bonnie.pos === c) content += `<div style="position:absolute; width:60%; left:10%;">${SVGS.bonnie}</div>`;
+                if(ai.chica.pos === c) content += `<div style="position:absolute; width:60%; right:10%;">${SVGS.chica}</div>`;
+                if(ai.freddy.pos === c) content += `<div style="position:absolute; width:60%; left:20%;">${SVGS.freddy}</div>`;
+                
+                if(ai.bonnie.pos !== 'Office') document.getElementById('btn-'+ai.bonnie.pos).classList.add('has-enemy');
+                if(ai.chica.pos !== 'Office') document.getElementById('btn-'+ai.chica.pos).classList.add('has-enemy');
+                if(ai.freddy.pos !== 'Office') document.getElementById('btn-'+ai.freddy.pos).classList.add('has-enemy');
+                
+                if(c === '1C') { 
+                    if(ai.foxy.state===0) content+=`<div style="position:absolute;width:50%;left:25%;opacity:0.2;">${SVGS.foxy}</div>`; 
+                    else if(ai.foxy.state===1) content+=`<div style="position:absolute;width:50%;left:25%;">${SVGS.foxy}</div>`; 
+                    else if(ai.foxy.state===2) content+=`<div style="position:absolute;width:60%;left:10%;transform:scale(1.2);">${SVGS.foxy}</div>`;
+                    else if(ai.foxy.state===3) content+=`<div style="position:absolute; top:30%; left:20%; font-family:Creepster; font-size:4rem; color:red; text-shadow:0 0 10px #000;">IT'S ME</div>`; 
+                }
+
+                if(c === '2A' && ai.foxy.state === 3) {
+                    content += `<div style="position:absolute; width:60%; top:20%; animation: foxyRun 1s linear infinite;">${SVGS.foxy}</div>`;
+                }
+
+                if(c === '11') { if(game.musicBox>0) content+=`<div style="position:absolute;bottom:0;width:40%;left:30%;">${SVGS.puppet}</div>`; else content+=`<div style="position:absolute;top:10%;width:60%;left:20%;z-index:10;">${SVGS.puppet}</div>`; }
+                document.getElementById('cam-character').innerHTML = content;
+                document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('active')); document.getElementById('btn-'+c).classList.add('active');
+                
+                document.getElementById('music-box-ui').style.display = (c === '11') ? 'block' : 'none';
+            }
+        }
+
+        // --- EVENTS ---
+        function triggerGolden() {
+            ai.golden.active = true; document.getElementById('gf-container').innerHTML = `<div style="width:100%; height:100%; display:flex; justify-content:center; align-items:center;">${SVGS.golden}</div>`;
+            document.getElementById('gf-container').classList.remove('hidden'); document.getElementById('hallucination-layer').classList.remove('hidden');
+            timers.hal = setInterval(() => { let h = document.getElementById('hallucination-layer'); h.style.background = Math.random()>0.5 ? 'white':'transparent'; h.innerHTML = Math.random()>0.7 ? `<div style="font-family:Creepster;font-size:10rem;color:white;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);">IT'S ME</div>` : ''; }, 100);
+            timers.kill = setTimeout(() => { if(game.running && ai.golden.active) triggerJumpscare('golden'); }, 3000);
+        }
+        function banishGolden() { ai.golden.active = false; document.getElementById('gf-container').classList.add('hidden'); document.getElementById('hallucination-layer').classList.add('hidden'); clearInterval(timers.hal); clearTimeout(timers.kill); }
+        function triggerPowerOutage() { game.running = false; document.getElementById('office').style.filter = 'brightness(0)'; setTimeout(() => triggerJumpscare('freddy'), 5000); }
+        
+        function triggerJumpscare(who) { 
+            game.running = false; 
+            clearInterval(loops.main); clearInterval(loops.move); 
+            playSound('scream'); 
+            let j = document.getElementById('jumpscare'); 
+            j.style.display = 'flex'; 
+            j.innerHTML = `<div class="scare-img">${SVGS[who] || SVGS.freddy}</div>`; 
+            setTimeout(() => { j.style.display='none'; document.getElementById('end-screen').classList.remove('hidden'); }, 2000); 
+        }
+        
+        function winGame() { 
+            game.running = false;
+            try { // Protegemos el localStorage en caso de bloqueos del navegador
+                if(game.night < 6) localStorage.setItem('fnaf_3d_night', game.night + 1); 
+            } catch(e) { console.warn("Guardado bloqueado por el navegador."); }
+            document.getElementById('win-screen').classList.remove('hidden'); 
+        }
+        
+        // --- PROGRESIÓN MEJORADA ---
+        function nextNight() { 
+            document.getElementById('win-screen').classList.add('hidden');
+            let nxt = game.night + 1;
+            if(nxt > 6) {
+                backToMenu(); // Si te pasas el juego, vuelves al menú
+            } else {
+                startGame(nxt); // Va DIRECTAMENTE a la siguiente noche sin ir al menú
+            }
+        }
+
+        function checkSavedGame() {
+            try {
+                const savedNight = localStorage.getItem('fnaf_3d_night');
+                const btnContinue = document.getElementById('btn-continue');
+                if(savedNight) {
+                    btnContinue.innerText = `CONTINUE (NIGHT ${savedNight})`;
+                    btnContinue.classList.remove('opacity-50', 'cursor-not-allowed');
+                    btnContinue.disabled = false;
+                } else {
+                    btnContinue.innerText = "CONTINUE";
+                    btnContinue.classList.add('opacity-50', 'cursor-not-allowed');
+                    btnContinue.disabled = true;
+                }
+            } catch(e) {}
+        }
+
+        function backToMenu() { 
+            game.running = false;
+            clearInterval(loops.main); clearInterval(loops.sec); clearInterval(loops.vis); clearInterval(loops.music); clearInterval(loops.move);
+            if(audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+            
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('win-screen').classList.add('hidden');
+            document.getElementById('custom-setup').classList.add('hidden');
+            document.getElementById('game-ui').classList.add('hidden');
+            document.getElementById('world').classList.add('hidden');
+            document.getElementById('jumpscare').style.display = 'none';
+            
+            document.getElementById('main-menu').classList.remove('hidden');
+            document.getElementById('menu-bg-anim').innerHTML = SVGS.freddy;
+            
+            checkSavedGame();
+        }
+
+        // Navigation
+        function openCustomNight() { document.getElementById('main-menu').classList.add('hidden'); document.getElementById('custom-setup').classList.remove('hidden'); }
+        function continueGame() { 
+            try {
+                let saved = parseInt(localStorage.getItem('fnaf_3d_night')) || 1;
+                startGame(saved);
+            } catch(e) {
+                startGame(1);
+            }
+        }
+        
+        function startCustomGame() { 
+            let f = parseInt(document.getElementById('ai-freddy')?.value) || 0; 
+            let b = parseInt(document.getElementById('ai-bonnie')?.value) || 0; 
+            let c = parseInt(document.getElementById('ai-chica')?.value) || 0;
+            let x = parseInt(document.getElementById('ai-foxy')?.value) || 0; 
+            let p = parseInt(document.getElementById('ai-puppet')?.value) || 0;
+            let g = parseInt(document.getElementById('ai-golden')?.value) || 0;
+            
+            startGame(7, {f,b,c,x,p,g});
+        }
+    </script>
+</body>
+</html>
